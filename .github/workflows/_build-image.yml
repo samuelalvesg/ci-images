@@ -119,7 +119,7 @@ jobs:
       # Registers the arm64 emulator (binfmt) so that buildx can build and run linux/arm64 on the amd64 runner.
       - name: Set up QEMU (arm64 builds)
         if: contains(inputs.platforms, 'linux/arm64')
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
 
       - name: Log in to GHCR
         uses: docker/login-action@v4
