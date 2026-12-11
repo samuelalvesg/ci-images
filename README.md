@@ -52,6 +52,11 @@ Windows, macOS e iOS não rodam em contêiner Linux, por isso não existem image
 Cada imagem traz labels OCI (`org.opencontainers.image.*`) com versão, licença e origem, mais `dev.flutter.version`,
 `dev.rust.stable`, `dev.rust.nightly` e `dev.frb.version`, e vem com SBOM e proveniência assinada.
 
+## Setup de ambiente de nuvem (referência)
+
+[`ambiente-nuvem/`](ambiente-nuvem/README.md) instala as mesmas ferramentas direto numa máquina Ubuntu 24.04 (sessão de
+nuvem), um script por ferramenta, sem Docker como base. Cópia de referência de `scripts/nuvem/` do Symmetris.
+
 ## Usar no GitHub Actions
 
 ```yaml
