@@ -61,8 +61,18 @@ RUN flutter config --android-sdk "${ANDROID_HOME}" >/dev/null \
 # Flutter 3.50 errors below Gradle 9.3.1, AGP 9.1.1 and Kotlin 2.4.10. An app on other versions only gains the Flutter engine
 # artifacts from this step. Set PREWARM_GRADLE=false to skip it.
 # The cd is into a throwaway project that is deleted in the same instruction, so WORKDIR does not apply.
+# Each build is retried with a growing pause: Maven Central rate limits (HTTP 429) the shared runner addresses, and
+# Gradle keeps what it already downloaded, so a new attempt continues from there.
 # hadolint ignore=DL3003
 RUN set -eu; [ "$PREWARM_GRADLE" = "true" ] || exit 0; \
+    build_apk() { \
+        for pause in 60 180 420; do \
+            flutter build apk "$@" --target-platform=android-arm64 >/dev/null && return 0; \
+            echo "flutter build apk $* failed; retrying in ${pause}s"; \
+            sleep "${pause}"; \
+        done; \
+        flutter build apk "$@" --target-platform=android-arm64 >/dev/null; \
+    }; \
     cd /tmp && flutter create --platforms=android -e warm >/dev/null; \
     cd /tmp/warm/android; \
     sed -i "s#gradle-[0-9.]*-all.zip#gradle-${GRADLE_VERSION}-all.zip#" gradle/wrapper/gradle-wrapper.properties; \
@@ -71,8 +81,8 @@ RUN set -eu; [ "$PREWARM_GRADLE" = "true" ] || exit 0; \
     grep -q "kotlin.android\") version \"${KOTLIN_VERSION}\"" settings.gradle.kts; \
     sed -i -E 's#-Xmx8G#-Xmx4G#; s#MaxMetaspaceSize=4G#MaxMetaspaceSize=1G#' gradle.properties; \
     cd /tmp/warm; \
-    flutter build apk --release --target-platform=android-arm64 >/dev/null; \
-    flutter build apk --debug --target-platform=android-arm64 >/dev/null; \
+    build_apk --release; \
+    build_apk --debug; \
     (cd android && ./gradlew --stop >/dev/null 2>&1 || true); \
     cd /; rm -rf /tmp/warm
 
