@@ -5,18 +5,17 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"  # bundle:skip
 SETUP_MODULE=flutter
 
-FLUTTER_VERSION="${FLUTTER_VERSION:-3.50.0}"   # reference version of every repo (frontend ci.yml, ci-images, docs/DEVELOPMENT.md)
 FLUTTER_CHANNEL="${FLUTTER_CHANNEL:-stable}"
 FLUTTER_DIR="${FLUTTER_DIR:-/opt/flutter-${FLUTTER_VERSION}}"
 INSTALL_MELOS="${INSTALL_MELOS:-0}"   # melos is a dev_dependency (^7.8.1) of the frontend; the global 8.x breaks pub get ("Creation failed .dart_tool")
 RELEASES="https://storage.googleapis.com/flutter_infra_release/releases"
 
 if [ -x "$FLUTTER_DIR/bin/flutter" ]; then
-  log "Flutter $FLUTTER_VERSION já presente"
+  log "Flutter $FLUTTER_VERSION already installed"
 else
   # Google publishes the Linux archive for x86_64 only; ci-images builds arm64 from the git tag instead.
-  [ "$(uname -m)" = "x86_64" ] || fail "só há tarball do Flutter para x86_64 (máquina: $(uname -m))"
-  log "baixando Flutter $FLUTTER_VERSION ($FLUTTER_CHANNEL)"
+  [ "$(uname -m)" = "x86_64" ] || fail "Flutter has a Linux archive for x86_64 only (machine: $(uname -m))"
+  log "downloading Flutter $FLUTTER_VERSION ($FLUTTER_CHANNEL)"
   tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
   curl -fsSL --retry 4 --retry-delay 3 "$RELEASES/releases_linux.json" -o "$tmp/releases.json"
   entry() {
@@ -24,9 +23,9 @@ else
       "first(.releases[] | select(.version==\$v and .channel==\$c)) | .$1 // empty" "$tmp/releases.json"
   }
   archive="$(entry archive)"; sha="$(entry sha256)"
-  [ -n "$archive" ] && [ -n "$sha" ] || fail "Flutter $FLUTTER_VERSION ($FLUTTER_CHANNEL) não está no manifesto de releases"
+  [ -n "$archive" ] && [ -n "$sha" ] || fail "Flutter $FLUTTER_VERSION ($FLUTTER_CHANNEL) is not in the release manifest"
   curl -fsSL --retry 4 --retry-delay 3 "$RELEASES/$archive" -o "$tmp/flutter.tar.xz"
-  echo "$sha  $tmp/flutter.tar.xz" | sha256sum -c --quiet - || fail "sha256 do tarball não confere com o manifesto"
+  echo "$sha  $tmp/flutter.tar.xz" | sha256sum -c --quiet - || fail "archive sha256 does not match the manifest"
   tar -xJf "$tmp/flutter.tar.xz" -C "$tmp"
   $SUDO mkdir -p "$(dirname "$FLUTTER_DIR")"
   $SUDO rm -rf "$FLUTTER_DIR"
@@ -45,9 +44,9 @@ env_line 'export FLUTTER_SUPPRESS_ANALYTICS=true DART_DISABLE_TELEMETRY=1'
 # Flutter and Dart keep separate analytics switches; the network policy refuses google-analytics.com anyway.
 flutter config --no-analytics >/dev/null 2>&1 || true
 dart --disable-analytics >/dev/null 2>&1 || true
-flutter precache --web >/dev/null 2>&1 || log "flutter precache falhou (será feito no 1º uso)"
+flutter precache --web >/dev/null 2>&1 || log "flutter precache failed (it runs again on first use)"
 
 if [ "$INSTALL_MELOS" = "1" ] && ! command -v melos >/dev/null; then
-  dart pub global activate melos >/dev/null 2>&1 && log "melos ok" || log "melos falhou (não crítico)"
+  dart pub global activate melos >/dev/null 2>&1 && log "melos ok" || log "melos failed (not critical)"
 fi
-log "$(flutter --version 2>/dev/null | head -1)"
+log "$(flutter --version 2>/dev/null | grep -m1 '^Flutter')"
