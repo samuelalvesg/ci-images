@@ -1,11 +1,22 @@
 # When a pull request is merged into the default branch, deletes every branch of this repository that the pull
 # request contained (the gate branch and the work branches merged into it). Each name and commit is first written
 # as a comment on the pull request, so a branch can be recreated from its commit.
+# It can also be run by hand on any merged pull request; a manual run only lists, unless dry_run is turned off.
 name: Delete merged branches
 
 on:
   pull_request:
     types: [closed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Number of a merged pull request
+        required: true
+        type: number
+      dry_run:
+        description: Only list the branches, delete nothing
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -17,9 +28,9 @@ concurrency:
 jobs:
   cleanup:
     if: >-
-      github.event.pull_request.merged &&
-      github.event.pull_request.base.ref == github.event.repository.default_branch &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -28,13 +39,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          PR: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          PR: ${{ inputs.pr || github.event.pull_request.number }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
           # Commits of $2 that $1 does not have; 0 means contained.
           missing() { gh api "repos/$REPO/compare/$1...$2?per_page=1" --jq .ahead_by; }
+
+          read -r merged base head_repo HEAD_SHA MERGE_SHA < <(gh api "repos/$REPO/pulls/$PR" \
+            --jq '"\(.merged) \(.base.ref) \(.head.repo.full_name) \(.head.sha) \(.merge_commit_sha)"')
+          if [ "$merged" != true ] || [ "$base" != "$DEFAULT_BRANCH" ] || [ "$head_repo" != "$REPO" ]; then
+            echo "Pull request $PR was not merged into $DEFAULT_BRANCH from this repository."; exit 0
+          fi
 
           before=$(gh api "repos/$REPO/commits/$MERGE_SHA" --jq '.parents[0].sha')
           in_use=$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | .head.ref, .base.ref')
@@ -52,12 +68,14 @@ jobs:
             found+=("$sha $name")
           done <<<"$branches"
 
-          if [ ${#found[@]} -eq 0 ]; then echo "No branch to delete."; exit 0; fi
+          if [ ${#found[@]} -eq 0 ]; then echo "No branch to delete." | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"; exit 0; fi
 
           body="Branches contained in this pull request, deleted after the merge. To restore one, create a branch at its commit."
           body+=$'\n\n| Branch | Commit |\n|---|---|'
           for row in "${found[@]}"; do body+=$'\n'"| \`${row#* }\` | ${row%% *} |"; done
-          if [ -n "${DRY_RUN:-}" ]; then echo "$body"; exit 0; fi
+          if [ "${DRY_RUN:-}" = true ]; then
+            printf 'Dry run, nothing deleted.\n\n%s\n' "$body" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"; exit 0
+          fi
           gh api "repos/$REPO/issues/$PR/comments" -f body="$body" --silent
 
           gh auth setup-git
