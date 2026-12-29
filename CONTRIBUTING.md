@@ -46,3 +46,7 @@ conseguem escrever no registro (não forks, não Dependabot) atualizam esse cach
 
 Push em `docker/**` na `main`, ou *Actions → CI images → Run workflow* com as versões do Flutter e do .NET. As tags
 `X.Y.Z` anteriores continuam disponíveis. Pacotes novos do GHCR nascem privados: *Package settings → Change visibility → Public*.
+
+## Branches
+
+- Branch names: `<type>/<gate>/<slug>` for work merged through the gate branch `gate/<gate>` (merge with `--no-ff`), `<type>/<slug>` otherwise. A merged pull request deletes the branches it contained (`.github/workflows/delete-merged-branches.yml`); delete any other only with proof of merge.

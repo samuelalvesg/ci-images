@@ -1,0 +1,90 @@
+# When a pull request is merged into the default branch, deletes every branch of this repository that the pull
+# request contained (the gate branch and the work branches merged into it). Each name and commit is first written
+# as a comment on the pull request, so a branch can be recreated from its commit.
+# It can also be run by hand on any merged pull request; a manual run only lists, unless dry_run is turned off.
+name: Delete merged branches
+
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Number of a merged pull request
+        required: true
+        type: number
+      dry_run:
+        description: Only list the branches, delete nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: delete-merged-branches
+
+jobs:
+  cleanup:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Delete the branches contained in the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PR: ${{ inputs.pr || github.event.pull_request.number }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          # Commits of $2 that $1 does not have; 0 means contained.
+          missing() { gh api "repos/$REPO/compare/$1...$2?per_page=1" --jq .ahead_by; }
+
+          read -r merged base head_repo HEAD_SHA MERGE_SHA < <(gh api "repos/$REPO/pulls/$PR" \
+            --jq '"\(.merged) \(.base.ref) \(.head.repo.full_name) \(.head.sha) \(.merge_commit_sha)"')
+          if [ "$merged" != true ] || [ "$base" != "$DEFAULT_BRANCH" ] || [ "$head_repo" != "$REPO" ]; then
+            echo "Pull request $PR was not merged into $DEFAULT_BRANCH from this repository."; exit 0
+          fi
+
+          before=$(gh api "repos/$REPO/commits/$MERGE_SHA" --jq '.parents[0].sha')
+          in_use=$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | .head.ref, .base.ref')
+          branches=$(gh api --paginate "repos/$REPO/branches?per_page=100" --jq '.[] | select(.protected | not) | "\(.commit.sha) \(.name)"')
+
+          found=()
+          while read -r sha name; do
+            case "$name" in
+              "" | "$DEFAULT_BRANCH" | main | master | dev | develop | release | release/* | gh-pages) continue ;;
+            esac
+            grep -qxF -- "$name" <<<"$in_use" && continue
+            [ "$(missing "$HEAD_SHA" "$sha")" = 0 ] || continue
+            # Already in the default branch before this merge: not this pull request's work (or a new, empty branch).
+            [ "$(missing "$before" "$sha")" = 0 ] && continue
+            found+=("$sha $name")
+          done <<<"$branches"
+
+          if [ ${#found[@]} -eq 0 ]; then echo "No branch to delete." | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"; exit 0; fi
+
+          body="Branches contained in this pull request, deleted after the merge. To restore one, create a branch at its commit."
+          body+=$'\n\n| Branch | Commit |\n|---|---|'
+          for row in "${found[@]}"; do body+=$'\n'"| \`${row#* }\` | ${row%% *} |"; done
+          if [ "${DRY_RUN:-}" = true ]; then
+            printf 'Dry run, nothing deleted.\n\n%s\n' "$body" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"; exit 0
+          fi
+          gh api "repos/$REPO/issues/$PR/comments" -f body="$body" --silent
+
+          gh auth setup-git
+          git init -q .
+          failed=0
+          for row in "${found[@]}"; do
+            sha=${row%% *} name=${row#* }
+            # The lease keeps a branch that received a commit after it was listed.
+            git push -q --force-with-lease="refs/heads/$name:$sha" "https://github.com/$REPO.git" ":refs/heads/$name" ||
+              { echo "::warning::not deleted: $name"; failed=1; }
+          done
+          exit $failed
