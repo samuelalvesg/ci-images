@@ -10,7 +10,7 @@ FROM ${BASE}
 
 # A fixed Rust version, so rebuilding the image does not silently change the compiler. Raise it on purpose.
 # renovate: datasource=github-releases depName=rust-lang/rust
-ARG RUST_STABLE=1.99.1
+ARG RUST_STABLE=1.101.0
 ARG RUST_NIGHTLY=nightly-2026-06-01
 # FRB_VERSION follows the flutter_rust_bridge of the app (pubspec.yaml, Cargo.toml, generated code), so Renovate does not touch it.
 ARG FRB_VERSION=2.13.0
