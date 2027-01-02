@@ -47,7 +47,7 @@ start-docker     # antes dos testes [DatabaseFact]
 Variáveis: `INSTALL_DOTNET`, `INSTALL_FLUTTER`, `INSTALL_RUST`, `INSTALL_RUST_WEB`, `INSTALL_PROTO`, `INSTALL_DOCKER`
 (padrão 1), `INSTALL_LINUX_DESKTOP_DEPS`, `INSTALL_GRAPHIFY`, `INSTALL_MELOS` (padrão 0), `INSTALL_DOTNET_EF`,
 `PREPARE_REPOS` (padrão 1), `START_DOCKER`, as versões de `lib.sh`, `RUST_TOOLCHAIN`, `RUST_COMPONENTS`, `RUST_TARGETS`,
-`RUST_EXTRA_TOOLCHAINS` (`"1.100.1:x86_64-unknown-linux-musl,wasm32-unknown-unknown 1.95:wasm32-unknown-unknown"`),
+`RUST_EXTRA_TOOLCHAINS` (`"1.101.0:x86_64-unknown-linux-musl,wasm32-unknown-unknown"`),
 `REPO_ROOTS` (`/home/user /home/claude`), `DEV_ENV_FILE` (`/etc/profile.d/dev-env.sh`; `SYMMETRIS_ENV_FILE` ainda vale).
 
 Um submódulo privado (como `vauedge-proto`) só baixa quando esse repositório também está ligado à sessão; o

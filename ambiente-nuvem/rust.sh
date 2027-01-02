@@ -11,7 +11,7 @@ RUST_TOOLCHAIN="${RUST_TOOLCHAIN:-stable}"
 RUST_COMPONENTS="${RUST_COMPONENTS:-rustfmt,clippy}"
 RUST_TARGETS="${RUST_TARGETS:-wasm32-unknown-unknown}"
 # Space-separated "toolchain[:target,target]". Defaults: the vauedge pin and the pin of the frontend Rust packages.
-RUST_EXTRA_TOOLCHAINS="${RUST_EXTRA_TOOLCHAINS-1.100.1:x86_64-unknown-linux-musl,wasm32-unknown-unknown 1.95:wasm32-unknown-unknown}"
+RUST_EXTRA_TOOLCHAINS="${RUST_EXTRA_TOOLCHAINS-1.101.0:x86_64-unknown-linux-musl,wasm32-unknown-unknown}"
 
 opt_install=0
 if command -v rustup >/dev/null && [ "$(command -v rustup)" != /usr/local/bin/rustup ]; then
